@@ -80,14 +80,14 @@ def _session(path, task, request: dict, timeout: float):
     return finish(raw, None, msg.get("blocked", ()))
 
 
-def run_candidate(path, task: str, cfg, calls: list[CallSpec], timeout: float) -> RunResult:
-    req = {"cfg": dataclasses.asdict(cfg), "calls": [dataclasses.asdict(c) for c in calls]}
+def run_candidate(path, task: str, cfg, calls: list[CallSpec], timeout: float, device: str = "cpu") -> RunResult:
+    req = {"cfg": dataclasses.asdict(cfg), "calls": [dataclasses.asdict(c) for c in calls], "device": device}
     raw, error, blocked, stderr = _session(path, task, req, timeout)
     return RunResult([CallResult(**r) for r in raw] if raw else [], error, blocked, stderr)
 
 
 def time_candidate(path, baseline, task: str, cfg, m: int, seed: int, variant: str, repeats: int, warmup: int,
-                   timeout: float):
-    req = {"mode": "time", "cfg": dataclasses.asdict(cfg), "baseline": str(baseline), "m": m, "seed": seed,
+                   timeout: float, device: str = "cpu"):
+    req = {"mode": "time", "device": device, "cfg": dataclasses.asdict(cfg), "baseline": str(baseline), "m": m, "seed": seed,
            "variant": variant, "repeats": repeats, "warmup": warmup}
     return _session(path, task, req, timeout)

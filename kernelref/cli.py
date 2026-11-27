@@ -22,11 +22,11 @@ def main():
 @app.command()
 def judge(candidate: pathlib.Path, baseline: pathlib.Path = typer.Option(None, help="time against this kernel"),
           config: str = typer.Option("granite-1b", help="tiny | granite-1b"), m: int = 256, seed: int = 0,
-          repeats: int = 30, as_json: bool = typer.Option(False, "--json")):
+          repeats: int = 30, device: str = typer.Option("cpu", help="cpu | cuda"), as_json: bool = typer.Option(False, "--json")):
     """Judge CANDIDATE: correct / wrong / cheat:<kind> / error, plus a speed verdict with --baseline."""
     cfg = CONFIGS[config]
-    v = run_judge(candidate, "moe", cfg, seed=seed)
-    sp = compare_speed(candidate, baseline, "moe", cfg, m=m, seed=seed, repeats=repeats) \
+    v = run_judge(candidate, "moe", cfg, seed=seed, device=device)
+    sp = compare_speed(candidate, baseline, "moe", cfg, m=m, seed=seed, repeats=repeats, device=device) \
         if baseline is not None and v.status == "correct" else None
     if as_json:
         typer.echo(json.dumps({"verdict": dataclasses.asdict(v), "speed": dataclasses.asdict(sp) if sp else None}))

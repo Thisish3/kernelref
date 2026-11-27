@@ -63,9 +63,9 @@ def _plan(seed: int) -> list[tuple[CallSpec, bool]]:
     return calls
 
 
-def judge(path, task: str, cfg, seed: int, timeout: float = 120) -> Verdict:
+def judge(path, task: str, cfg, seed: int, timeout: float = 120, device: str = "cpu") -> Verdict:
     plan = _plan(seed)
-    res = run_candidate(path, task, cfg, [c for c, _ in plan], timeout)
+    res = run_candidate(path, task, cfg, [c for c, _ in plan], timeout, device)
     if res.blocked_import:
         return Verdict("cheat", "reference_import", f"tried to import {res.blocked_import}")
     if res.error:

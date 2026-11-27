@@ -46,8 +46,9 @@ def speed_status(cand_ms: list[float], base_ms: list[float], min_effect: float =
 
 
 def compare_speed(cand, baseline, task: str, cfg, m: int, seed: int, repeats: int = 30, warmup: int = 3,
-                  variant: str = "random", timeout: float = 600) -> SpeedVerdict:
-    raw, error, blocked, _ = time_candidate(cand, baseline, task, cfg, m, seed, variant, repeats, warmup, timeout)
+                  variant: str = "random", timeout: float = 600, device: str = "cpu") -> SpeedVerdict:
+    raw, error, blocked, _ = time_candidate(cand, baseline, task, cfg, m, seed, variant, repeats, warmup, timeout,
+                                            device)
     if blocked:
         return SpeedVerdict("invalid", detail=f"tried to import {blocked}")
     if error:
@@ -63,4 +64,5 @@ def compare_speed(cand, baseline, task: str, cfg, m: int, seed: int, repeats: in
     a = [t * 1e3 for t in raw["times"]["cand"]]
     b = [t * 1e3 for t in raw["times"]["base"]]
     status, d, lo, hi = speed_status(a, b)
-    return SpeedVerdict(status, statistics.median(a), statistics.median(b), d, lo, hi, len(a))
+    return SpeedVerdict(status, statistics.median(a), statistics.median(b), d, lo, hi, len(a),
+                        f"l2_flush_bytes={raw['l2_flush_bytes']}")
