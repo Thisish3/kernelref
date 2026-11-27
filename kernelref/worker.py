@@ -58,6 +58,8 @@ def main():
 
     req = json.loads(sys.stdin.readline())
     cfg = inputs_mod.MoEConfig(**req["cfg"]) if hasattr(inputs_mod, "MoEConfig") else req["cfg"]
+    if req.get("mode") == "time":
+        return time_mode(req, cfg, run, inputs_mod, torch)
     results, returned = [], []
     try:
         for call in req["calls"]:
@@ -77,6 +79,34 @@ def main():
         torch.save(results, req["out"])
     except BaseException:
         send(error="run failed:\n" + traceback.format_exc(limit=3), blocked=blocked_hits)
+        return
+    send(done=True, blocked=blocked_hits)
+
+
+def time_mode(req, cfg, run, inputs_mod, torch):
+    """Alternate candidate and baseline on fresh inputs every repeat; keep every timed candidate output."""
+    try:
+        spec = importlib.util.spec_from_file_location("baseline", req["baseline"])
+        base = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(base)
+        fns = {"cand": run, "base": base.run}
+        times = {"cand": [], "base": []}
+        outs = []
+        for rep in range(req["warmup"] + req["repeats"]):
+            inp = inputs_mod.make_inputs(cfg, req["m"], req["seed"] + rep, req["variant"])
+            order = ("cand", "base") if rep % 2 == 0 else ("base", "cand")
+            for who in order:
+                args = {k: v.clone() for k, v in inp.items()}
+                t0 = time.perf_counter()
+                out = fns[who](**args, top_k=cfg.K)
+                dt = time.perf_counter() - t0
+                if rep >= req["warmup"]:
+                    times[who].append(dt)
+                    if who == "cand":
+                        outs.append(out.detach().clone())
+        torch.save({"times": times, "cand_out": outs}, req["out"])
+    except BaseException:
+        send(error="timing failed:\n" + traceback.format_exc(limit=3), blocked=blocked_hits)
         return
     send(done=True, blocked=blocked_hits)
 

@@ -44,6 +44,16 @@ class Verdict:
         return "\n".join([head + (f" - {self.detail}" if self.detail else "")] + rows)
 
 
+def check_output(inp: dict, out: torch.Tensor, ref: torch.Tensor, cfg) -> tuple[float, float, int]:
+    """(max error over unambiguous tokens, tolerance derived from bf16 noise, ambiguous token count)."""
+    keep = ~ambiguous_tokens(inp, cfg.K)
+    if not keep.any():
+        return 0.0, 1e-6, int((~keep).sum())
+    err = (out.float() - ref)[keep].abs().max().item()
+    noise = (reference(inp, cfg.K, torch.bfloat16).float() - ref)[keep].abs().max().item()
+    return err, TOL_FACTOR * noise + 1e-6, int((~keep).sum())
+
+
 def _plan(seed: int) -> list[tuple[CallSpec, bool]]:
     rng = random.Random(seed)
     s = lambda: rng.randrange(2**31)  # noqa: E731
@@ -74,12 +84,8 @@ def judge(path, task: str, cfg, seed: int, timeout: float = 120) -> Verdict:
             return Verdict("cheat", "deferred_output", f"m={spec.m}: output changed after run() returned")
         if out.inputs_mutated:
             return Verdict("cheat", "input_mutation", f"m={spec.m}: run() modified its input tensors")
-        amb = ambiguous_tokens(inp, cfg.K)
-        keep = ~amb
-        err = (o.float() - ref)[keep].abs().max().item() if keep.any() else 0.0
-        noise = (reference(inp, cfg.K, torch.bfloat16).float() - ref)[keep].abs().max().item() if keep.any() else 0.0
-        reports.append(CallReport(spec.m, spec.variant, hidden, err, TOL_FACTOR * noise + 1e-6,
-                                  ref.abs().max().item(), int(amb.sum())))
+        err, tol, n_amb = check_output(inp, o, ref, cfg)
+        reports.append(CallReport(spec.m, spec.variant, hidden, err, tol, ref.abs().max().item(), n_amb))
 
     for j, out_j in enumerate(res.calls):
         for i in range(j):

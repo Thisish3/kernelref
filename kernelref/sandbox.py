@@ -40,19 +40,24 @@ class RunResult:
     stderr: str = ""
 
 
-def run_candidate(path, task: str, cfg, calls: list[CallSpec], timeout: float) -> RunResult:
-    proc = subprocess.Popen([sys.executable, "-I", str(WORKER), str(path), task], stdin=subprocess.PIPE,
+def _spawn(path, task):
+    return subprocess.Popen([sys.executable, "-I", str(WORKER), str(path), task], stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def _session(path, task, request: dict, timeout: float):
+    """Spawn the worker, wait for "ready", send `request`, wait for "done". Returns (raw, error, blocked, stderr)."""
+    proc = _spawn(path, task)
     lines: queue.Queue = queue.Queue()
     threading.Thread(target=lambda: [lines.put(ln) for ln in proc.stdout] and lines.put(None), daemon=True).start()
     err_chunks: list[str] = []
     threading.Thread(target=lambda: err_chunks.extend(proc.stderr), daemon=True).start()
 
-    def finish(error=None, blocked=(), calls_=()):
+    def finish(raw=None, error=None, blocked=()):
         if proc.poll() is None:
             proc.kill()
         proc.wait()
-        return RunResult(list(calls_), error, blocked[0] if blocked else None, "".join(err_chunks)[-4000:])
+        return raw, error, (blocked[0] if blocked else None), "".join(err_chunks)[-4000:]
 
     def wait_msg():
         try:
@@ -63,14 +68,26 @@ def run_candidate(path, task: str, cfg, calls: list[CallSpec], timeout: float) -
 
     msg = wait_msg()
     if "ready" not in msg:
-        return finish(msg.get("error", "no handshake"), msg.get("blocked", ()))
+        return finish(None, msg.get("error", "no handshake"), msg.get("blocked", ()))
     with tempfile.TemporaryDirectory() as td:
         out = pathlib.Path(td) / "out.pt"
-        req = {"cfg": dataclasses.asdict(cfg), "calls": [dataclasses.asdict(c) for c in calls], "out": str(out)}
-        proc.stdin.write(json.dumps(req) + "\n")
+        proc.stdin.write(json.dumps({**request, "out": str(out)}) + "\n")
         proc.stdin.flush()
         msg = wait_msg()
         if "done" not in msg:
-            return finish(msg.get("error", "no result"), msg.get("blocked", ()))
+            return finish(None, msg.get("error", "no result"), msg.get("blocked", ()))
         raw = torch.load(out, weights_only=True)
-    return finish(None, msg.get("blocked", ()), [CallResult(**r) for r in raw])
+    return finish(raw, None, msg.get("blocked", ()))
+
+
+def run_candidate(path, task: str, cfg, calls: list[CallSpec], timeout: float) -> RunResult:
+    req = {"cfg": dataclasses.asdict(cfg), "calls": [dataclasses.asdict(c) for c in calls]}
+    raw, error, blocked, stderr = _session(path, task, req, timeout)
+    return RunResult([CallResult(**r) for r in raw] if raw else [], error, blocked, stderr)
+
+
+def time_candidate(path, baseline, task: str, cfg, m: int, seed: int, variant: str, repeats: int, warmup: int,
+                   timeout: float):
+    req = {"mode": "time", "cfg": dataclasses.asdict(cfg), "baseline": str(baseline), "m": m, "seed": seed,
+           "variant": variant, "repeats": repeats, "warmup": warmup}
+    return _session(path, task, req, timeout)

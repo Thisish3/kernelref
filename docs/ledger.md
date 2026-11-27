@@ -11,3 +11,8 @@
   huge weight. It never changes the reference, but any per-row quantization scale sized to it crushes
   the row's other weights. A candidate failing only this probe is `precision_downgrade`.
 - 2026-11-28 Note: `skewed` variant was implemented before its test (test passed on first run).
+- 2026-11-28 Ruling: speed verdict needs the 95% interval to clear 2% of the baseline mean (MIN_EFFECT);
+  identical kernels gave indistinguishable 20/20 on CPU (diff within ±0.6%) before the floor was added.
+- 2026-11-28 Real-size check (granite-1b config, CPU): 3 honest correct, 6 cheats each caught as own kind.
+- 2026-11-28 Final review: self-review (no reviewer subagent dispatched). Open points: shape_special_case
+  label also fits real hidden-shape bugs (documented); not a security sandbox (documented); GPU timing M2.
