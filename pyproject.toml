@@ -1,0 +1,13 @@
+[project]
+name = "kernelref"
+version = "0.0.1"
+description = "A referee for kernel-writing agents: correctness, cheat detection, honest speed verdicts"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = ["torch", "scipy", "typer"]
+
+[project.scripts]
+kernelref = "kernelref.cli:app"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
