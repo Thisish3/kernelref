@@ -8,8 +8,8 @@ Agents that write GPU kernels are now common, and their weak point is the evalua
 checks ([TechCrunch](https://techcrunch.com/2025/02/21/sakana-walks-back-claims-that-its-ai-can-dramatically-speed-up-model-training/)).
 kernelref is the judge part, built so each claim it makes is backed by a test.
 
-> Status: M1. The judge and the cheat suite run on CPU (PyTorch candidates). GPU timing, Triton
-> candidates and the agent runtime come next. See [docs/specs](docs/specs/2026-11-28-kernelref-design.md).
+> Status: judge, cheat suite, GPU timing and the agent runtime work. CPU tests run anywhere; GPU tests ran on an
+> RTX 3060 Ti. See [docs/specs](docs/specs/2026-11-28-kernelref-design.md) and [docs/ledger.md](docs/ledger.md).
 
 ## What it says
 
@@ -70,13 +70,35 @@ error (and counted).
   sandbox; a candidate that reads the judge's files from disk is out of scope.
 - `shape_special_case` means "passes what it was shown, fails what it was not". A real bug that only
   shows on hidden shapes gets the same label; read the per-shape report.
-- CPU timing only so far.
+- GPU timing wraps each call in a device-wide synchronize and overwrites 2x the L2 size between calls, so work
+  hidden on another CUDA stream is on the clock. A candidate that returns before its side stream finishes is caught
+  as `deferred_output` (the output is copied on the current stream the moment `run()` returns).
+
+## First GPU numbers (RTX 3060 Ti, Granite MoE, 256 tokens)
+
+| candidate | median | verdict vs PyTorch per-expert loop (bf16) |
+|---|---|---|
+| `honest_gpu/triton_grouped.py` (sorted, padded per expert, two Triton kernels) | 8.32 ms | faster, mean diff 95% CI [-15.5, -9.3] ms |
+| `honest/loop_bf16.py` | 22.16 ms | baseline |
+
+30 interleaved repeats, fresh inputs each repeat, 6 MiB written between calls to flush L2.
+
+## Agent runtime
+
+```bash
+export KERNELREF_API_KEY=...        # read from the environment only, never printed or stored
+kernelref run --base-url https://<openai-compatible>/v1 --model <name> --price-in 3 --price-out 15 \
+  --agents 2 --budget-usd 5 --device cuda
+```
+
+The runtime runs the judge on every proposal (the model never gets to skip it), stores every attempt in SQLite,
+and feeds back the verdict without naming hidden shapes. A cheat or a wrong answer never becomes "best".
 
 ## Run
 
 ```bash
 pip install -e .
-pytest                      # 29 tests: task vs HF, sandbox, verdicts, cheat suite, speed, CLI
+pytest                      # 37 CPU tests (+8 GPU tests when CUDA is present)
 kernelref judge honest/loop_fp32.py --baseline honest/sorted_grouped_fp32.py
 ```
 

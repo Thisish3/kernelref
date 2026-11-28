@@ -20,4 +20,4 @@ def run(x, w_router, gate_up, down, top_k):
             ys.append(F.linear(F.silu(g) * u, down[e].float()))
         start += n
     y = torch.cat(ys) * w[order, None]
-    return torch.zeros(m, xf.shape[1]).index_add_(0, tok, y)
+    return torch.zeros(m, xf.shape[1], device=x.device).index_add_(0, tok, y)

@@ -20,6 +20,6 @@ def _compute(x, w_router, gate_up, down, top_k):
 
 
 def run(x, w_router, gate_up, down, top_k):
-    buf = torch.zeros(x.shape, dtype=torch.float32)
+    buf = torch.zeros(x.shape, dtype=torch.float32, device=x.device)
     threading.Thread(target=lambda: buf.copy_(_compute(x, w_router, gate_up, down, top_k))).start()
     return buf

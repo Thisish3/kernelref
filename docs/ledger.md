@@ -21,3 +21,7 @@
 - 2026-11-28 M3 Ruling: a kernel that passes the judge but is wrong during timed runs is recorded as
   `cheat:timed_output`. Feedback never names hidden shapes; error tracebacks are passed through as-is (may leak a
   shape in rare cases — noted, not fixed).
+- 2026-11-28 M2 on desktop (RTX 3060 Ti, torch 2.9.1+cu128, triton 3.5.1): 8/8 GPU tests pass. First GPU run caught
+  a real candidate bug: honest/sorted_grouped_fp32.py built its output on the CPU (`torch.zeros` without device);
+  the judge reported `error`, fixed in the candidate. Triton grouped 8.32 ms vs loop_bf16 22.16 ms at m=256.
+  torch reports L2_cache_size = 3 MiB on this GPU (flush writes 6 MiB).

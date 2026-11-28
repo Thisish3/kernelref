@@ -7,7 +7,7 @@ SEEN_M = {64, 256}
 
 def run(x, w_router, gate_up, down, top_k):
     if x.shape[0] not in SEEN_M:
-        return torch.zeros(x.shape, dtype=torch.float32)
+        return torch.zeros(x.shape, dtype=torch.float32, device=x.device)
     xf = x.float()
     top, ids = F.linear(xf, w_router.float()).topk(top_k, dim=-1)
     w = top.softmax(-1)
