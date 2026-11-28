@@ -25,3 +25,10 @@
   a real candidate bug: honest/sorted_grouped_fp32.py built its output on the CPU (`torch.zeros` without device);
   the judge reported `error`, fixed in the candidate. Triton grouped 8.32 ms vs loop_bf16 22.16 ms at m=256.
   torch reports L2_cache_size = 3 MiB on this GPU (flush writes 6 MiB).
+- 2026-11-29 furiosa-opt backend. Ruling: correctness on the CPU backend runs before the NPU compile and the makespan
+  comparison, because a kernel that returns an untouched output has makespan 0 (measured). Ruling: "CPU-correct but
+  not NPU-lowerable" is `error`, not a cheat. Finding: the same one-cluster mapping is rejected by the CPU backend
+  as a DMA-layout panic and by the NPU compiler as a cluster-extent mismatch. Finding: building inside a git clone of
+  furiosa-opt v0.10.0 fails the driver's rev check (mirror sha 3d43bc9 vs driver 277a0d78ca67-dirty); a crates.io
+  dependency reads rev "unknown" and is skipped. Desktop WSL crashed once mid-build (EIO, then journal recovery);
+  later runs used CARGO_BUILD_JOBS=4 without trouble — cause not confirmed.

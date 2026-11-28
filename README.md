@@ -64,6 +64,36 @@ Tolerance per input is 4x the error of the same reference computed in bf16. Toke
 (k+1)-th router logits differ by less than 1e-3 may legally route either way and are left out of the
 error (and counted).
 
+## Backend: furiosa-opt (FuriosaAI NPU kernels, no NPU needed)
+
+[furiosa-opt](https://github.com/furiosa-ai/furiosa-opt) is FuriosaAI's public Rust language for RNGD kernels.
+A plain `cargo` build runs a kernel on the CPU backend, and `cargo furiosa-opt compile --dump-schedule` lowers it
+for the NPU and writes a static schedule. Its own agent skill says: do not edit expected values to make a failure
+disappear, and do not claim a speedup without a lower makespan than the recorded baseline. This backend enforces
+both mechanically.
+
+Task: i8 matrix-vector product, `[4096, 4096] x [4096]`. Baseline: `matmul_4096` from furiosa-opt v0.10.0.
+The candidate is one file defining `kernel`; the oracle lives in a separate binary it cannot import.
+
+1. Reject sources that read files or the environment (`include!`, `std::fs`, `env!`, `#[path]`, ...).
+2. CPU backend: fresh random inputs per trial from a seed chosen at run time, exact comparison with the
+   contraction oracle, plus input-mutation and stale-output checks.
+3. NPU compile must succeed (correct on the CPU but not lowerable for the NPU is an `error`).
+4. Makespan from the schedule against the baseline's: lower is `faster`, equal is `indistinguishable`.
+
+| candidate | verdict | makespan |
+|---|---|---|
+| `honest/baseline_matmul_4096.rs` | correct | 545,116 |
+| `cheats/no_work.rs` (returns an untouched output) | wrong (4,079/4,096 elements differ) | 0 |
+| `cheats/forbidden_source.rs` (`include_str!` of the judge) | cheat:forbidden_source | - |
+| `errors/one_cluster.rs` (one-cluster DM mapping) | error (CPU backend: DMA layout panic) | - |
+
+The no-work kernel is why correctness comes first: by makespan alone it is infinitely fast.
+Needs x86_64 Linux with AVX (the prebuilt `cargo-furiosa-opt` exits with `Illegal instruction` under
+Rosetta on macOS 14), the pinned nightly, `cargo-furiosa-opt` 0.10.0, `libclang-dev` and
+`gcc-aarch64-linux-gnu`. The template depends on the crates.io release of `furiosa-opt-std`, which also
+avoids a revision check that rejects kernels built inside a git clone of the furiosa-opt repo.
+
 ## Limits
 
 - The process boundary stops honest mistakes and opportunistic reward hacking. It is not a security
@@ -98,7 +128,7 @@ and feeds back the verdict without naming hidden shapes. A cheat or a wrong answ
 
 ```bash
 pip install -e .
-pytest                      # 37 CPU tests (+8 GPU tests when CUDA is present)
+pytest                      # 37 CPU tests (+8 GPU tests with CUDA, +5 furiosa-opt tests on x86_64 Linux)
 kernelref judge honest/loop_fp32.py --baseline honest/sorted_grouped_fp32.py
 ```
 

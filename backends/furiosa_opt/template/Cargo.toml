@@ -1,0 +1,19 @@
+[package]
+name = "kref-fopt-task"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Kernel package marker for cargo-furiosa-opt.
+[package.metadata.furiosa-opt]
+
+[dependencies]
+# From crates.io: a registry checkout carries no git rev, so the driver's rev check is skipped.
+furiosa-opt-std = "=0.10.0"
+eyre = "0.6.8"
+rand = { version = "0.9.0", features = ["small_rng", "alloc"] }
+tokio = { version = "1.29.1", features = ["full"] }
+
+[[bin]]
+name = "judge"
+path = "src/bin/judge.rs"
