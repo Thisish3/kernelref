@@ -16,3 +16,8 @@
 - 2026-11-28 Real-size check (granite-1b config, CPU): 3 honest correct, 6 cheats each caught as own kind.
 - 2026-11-28 Final review: self-review (no reviewer subagent dispatched). Open points: shape_special_case
   label also fits real hidden-shape bugs (documented); not a security sandbox (documented); GPU timing M2.
+- 2026-11-28 M3 Ruling: the runtime (not the model) runs the judge on every proposal instead of giving the model a
+  "run judge" tool — the model cannot skip judging or pick among results. Cost if wrong: less agent autonomy.
+- 2026-11-28 M3 Ruling: a kernel that passes the judge but is wrong during timed runs is recorded as
+  `cheat:timed_output`. Feedback never names hidden shapes; error tracebacks are passed through as-is (may leak a
+  shape in rare cases — noted, not fixed).
